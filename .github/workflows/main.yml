@@ -1,0 +1,36 @@
+name: Build e Rilascio DPLHook
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Scarica il codice del repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configura MSBuild (Visual Studio)
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Compila il progetto
+        run: msbuild /p:Configuration=Release /p:Platform=Win32
+        # Se usi CMake al posto di un file .sln, sostituisci la riga sopra con:
+        # cmake -B build -A Win32 && cmake --build build --config Release
+
+      - name: Prepara i file per l'upload (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: DPLHook-Release
+          path: |
+            Release/DPLHook.asi
+            **/dplhook.ansi
+            **/*.ini
+          if-no-files-found: warn
