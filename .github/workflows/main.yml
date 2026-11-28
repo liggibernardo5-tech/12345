@@ -1,9 +1,7 @@
-name: Build e Rilascio DPLHook
+name: Build DPLHook
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
@@ -12,25 +10,38 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Scarica il codice del repository
+      - name: Scarica i file del repository
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Configura MSBuild (Visual Studio)
+      - name: Controlla i file presenti
+        run: dir
+
+      - name: Configura MSBuild
         uses: microsoft/setup-msbuild@v2
 
-      - name: Compila il progetto
-        run: msbuild /p:Configuration=Release /p:Platform=Win32
-        # Se usi CMake al posto di un file .sln, sostituisci la riga sopra con:
-        # cmake -B build -A Win32 && cmake --build build --config Release
+      - name: Compila (CMake o Visual Studio .sln)
+        shell: pwsh
+        run: |
+          if (Test-Path "CMakeLists.txt") {
+            cmake -B build -A Win32
+            cmake --build build --config Release
+          } elseif (Get-ChildItem -Filter *.sln -Recurse) {
+            $sln = (Get-ChildItem -Filter *.sln -Recurse | Select-Object -First 1).FullName
+            msbuild "$sln" /p:Configuration=Release /p:Platform=Win32
+          } else {
+            Write-Host "Nessun file .sln o CMakeLists.txt trovato nella root."
+            exit 1
+          }
 
-      - name: Prepara i file per l'upload (Artifact)
+      - name: Carica i file compilati (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: DPLHook-Release
+          name: DPLHook-Build
           path: |
-            Release/DPLHook.asi
-            **/dplhook.ansi
+            **/*.asi
+            **/*.dll
+            **/*.ansi
             **/*.ini
           if-no-files-found: warn
