@@ -1,4 +1,4 @@
-name: Build DPLHook
+name: Compila DPLHook da sorgenti CPP
 
 on:
   push:
@@ -10,38 +10,33 @@ jobs:
     runs-on: windows-latest
 
     steps:
-      - name: Scarica i file del repository
+      - name: Scarica i file sorgente
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Controlla i file presenti
-        run: dir
+      - name: Configura compilatore Visual Studio (x86 / 32-bit)
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x86
 
-      - name: Configura MSBuild
-        uses: microsoft/setup-msbuild@v2
-
-      - name: Compila (CMake o Visual Studio .sln)
+      - name: Compila tutti i file .cpp in DPLHook.asi
         shell: pwsh
         run: |
-          if (Test-Path "CMakeLists.txt") {
-            cmake -B build -A Win32
-            cmake --build build --config Release
-          } elseif (Get-ChildItem -Filter *.sln -Recurse) {
-            $sln = (Get-ChildItem -Filter *.sln -Recurse | Select-Object -First 1).FullName
-            msbuild "$sln" /p:Configuration=Release /p:Platform=Win32
-          } else {
-            Write-Host "Nessun file .sln o CMakeLists.txt trovato nella root."
+          $cppFiles = Get-ChildItem -Filter "*.cpp" -Recurse | ForEach-Object { "`"$($_.FullName)`"" }
+          if (-not $cppFiles) {
+            Write-Host "ERRORE: Nessun file .cpp trovato nel repository!"
             exit 1
           }
+          $includeDirs = Get-ChildItem -Directory -Recurse | ForEach-Object { "/I`"$($_.FullName)`"" }
+          New-Item -ItemType Directory -Force -Path "out" | Out-Null
+          $cmd = "cl.exe /nologo /O2 /MT /EHsc /LD /DWIN32 /D_WINDOWS /D_USRDLL $includeDirs $cppFiles /Fe:out\DPLHook.asi user32.lib kernel32.lib gdi32.lib advapi32.lib"
+          Write-Host "Eseguo: $cmd"
+          Invoke-Expression $cmd
+          Copy-Item "out\DPLHook.asi" "out\dplhook.ansi" -Force
 
-      - name: Carica i file compilati (Artifact)
+      - name: Scarica il file compilato (Artifact)
         uses: actions/upload-artifact@v4
         with:
-          name: DPLHook-Build
-          path: |
-            **/*.asi
-            **/*.dll
-            **/*.ansi
-            **/*.ini
-          if-no-files-found: warn
+          name: DPLHook-Compilato
+          path: out/
